@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kubernetes and HashiCorp Vault Demo</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;font-family:Arial,sans-serif;background:#f3f6fa;color:#172b4d;overflow:hidden}
+.page{height:100vh;padding:14px 24px;display:flex;flex-direction:column;gap:12px}
+.header{background:#12345a;color:white;padding:12px 22px;border-radius:9px}
+.header h1{margin:0;font-size:24px;font-weight:600}
+.header p{margin:5px 0 0;font-size:14px;color:#d5e2f1}
+.card{background:white;border:1px solid #dce4ee;border-radius:9px;display:flex;flex-direction:column}
+.cert-card{flex:1;min-height:0}
+.secret-card{flex:0 0 auto}
+.top{padding:15px 24px;border-bottom:1px solid #e2e8f0;display:flex;justify-content:space-between;align-items:center}
+.top h2{margin:0;font-size:23px}
+.test{display:flex;flex-direction:column;align-items:center;gap:5px}
+button{padding:11px 22px;border:0;border-radius:7px;background:#1769aa;color:white;font-size:15px;font-weight:600;cursor:pointer}
+button:hover{background:#12558c}
+button:disabled{background:#94a3b8}
+.result{font-size:13px;font-weight:600;color:#64748b}
+.success{color:#15803d}.failed{color:#dc2626}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;padding:20px;flex:1;min-height:0}
+.panel{border:1px solid #dce4ee;border-radius:9px;padding:20px 22px}
+.panel h3{margin:0 0 18px;font-size:25px;font-weight:600}
+.secret-body{padding:12px 24px 16px}
+.tag{display:inline-block;margin-left:8px;padding:3px 9px;border-radius:12px;font-size:12px;font-weight:700;vertical-align:middle}
+.tag-vso{background:#e0f2fe;color:#075985}
+.tag-injector{background:#ede9fe;color:#5b21b6}
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+td{padding:15px 10px;border-bottom:1px solid #e8edf3;font-size:16px;overflow-wrap:anywhere}
+td:first-child{width:32%;padding-left:0;color:#64748b;font-weight:600}
+td:last-child{font-weight:500}
+tr:last-child td{border-bottom:0}
+.serial td:last-child{color:#075985;font-weight:700}
+.valid td:last-child{color:#15803d;font-weight:700}
+.secret-value td:last-child{color:#5b21b6;font-weight:700}
+.placeholder{color:#94a3b8;font-style:italic}
+@media(max-width:900px){html,body{overflow:auto}.page{height:auto;min-height:100vh}.grid{grid-template-columns:1fr}.panel{min-height:300px}}
+@media(max-height:850px) and (min-width:901px){.page{padding:8px 18px;gap:8px}.header{padding:8px 18px}.header h1{font-size:21px}.top{padding:9px 18px}.grid{padding:12px;gap:12px}.panel{padding:14px 18px}.panel h3{margin-bottom:8px;font-size:22px}.top h2{font-size:20px}td{padding:8px 8px;font-size:14px}.secret-body{padding:6px 18px 10px}}
+</style>
+</head>
+<body>
+<div class="page">
+<header class="header">
+<h1>Kubernetes and HashiCorp Vault Demo</h1>
+<p>Certificates delivered by Vault Secrets Operator &middot; Static secret delivered by Vault Agent Injector</p>
+</header>
+
+<section class="card cert-card">
+<div class="top">
+<h2>Certificate Details <span class="tag tag-vso">VSO</span></h2>
+<div class="test">
+<button id="test-button" onclick="runTest()">Test Connection</button>
+<div id="result" class="result">Ready to test</div>
+</div>
+</div>
+<div class="grid">
+<div class="panel">
+<h3>Frontend Client Certificate</h3>
+<table><tbody>
+<tr><td>Subject</td><td id="frontend-subject" class="placeholder">Not available</td></tr>
+<tr><td>Issuer</td><td id="frontend-issuer" class="placeholder">Not available</td></tr>
+<tr class="serial"><td>Serial Number</td><td id="frontend-serial" class="placeholder">Not available</td></tr>
+<tr><td>Valid From</td><td id="frontend-from" class="placeholder">Not available</td></tr>
+<tr class="valid"><td>Valid To</td><td id="frontend-to" class="placeholder">Not available</td></tr>
+</tbody></table>
+</div>
+<div class="panel">
+<h3>Backend Server Certificate</h3>
+<table><tbody>
+<tr><td>Subject</td><td id="backend-subject" class="placeholder">Not available</td></tr>
+<tr><td>Issuer</td><td id="backend-issuer" class="placeholder">Not available</td></tr>
+<tr class="serial"><td>Serial Number</td><td id="backend-serial" class="placeholder">Not available</td></tr>
+<tr><td>Valid From</td><td id="backend-from" class="placeholder">Not available</td></tr>
+<tr class="valid"><td>Valid To</td><td id="backend-to" class="placeholder">Not available</td></tr>
+</tbody></table>
+</div>
+</div>
+</section>
+
+<section class="card secret-card">
+<div class="top">
+<h2>Backend Static Secret <span class="tag tag-injector">Agent Injector</span></h2>
+<div id="secret-result" class="result">secret/demo/app-config</div>
+</div>
+<div class="secret-body">
+<table><tbody>
+<tr class="secret-value"><td>Value (message)</td><td id="secret-message" class="placeholder">Not available</td></tr>
+<tr><td>KV version</td><td id="secret-version" class="placeholder">Not available</td></tr>
+<tr><td>Written by Vault Agent at</td><td id="secret-rendered" class="placeholder">Not available</td></tr>
+</tbody></table>
+</div>
+</section>
+</div>
+<script>
+function cn(s){
+ if(!s)return "Not available";
+ if(typeof s==="object")return s.CN||"Not available";
+ const m=s.match(/(?:^|\n)CN=([^\n]+)/);
+ return m?m[1]:s;
+}
+function setField(id,v){
+ const el=document.getElementById(id);
+ el.textContent=(v===undefined||v===null||v==="")?"Not available":v;
+ el.classList.remove("placeholder");
+}
+function showCert(prefix,c){
+ setField(prefix+"-subject",cn(c.subject));
+ setField(prefix+"-issuer",cn(c.issuer));
+ setField(prefix+"-serial",c.serialNumber);
+ setField(prefix+"-from",c.validFrom);
+ setField(prefix+"-to",c.validTo);
+}
+async function loadCertificates(){
+ const r=document.getElementById("result");
+ try{
+  const response=await fetch("/api/backend",{cache:"no-store"});
+  const data=await response.json();
+  if(!response.ok||data.connectivity!=="CONNECTED")throw new Error(data.error||"Connection failed");
+  showCert("frontend",data.frontendClientCertificate);
+  showCert("backend",data.backendServerCertificate);
+  r.textContent="Test Successful";r.className="result success";
+ }catch(e){
+  r.textContent="Test Unsuccessful";r.className="result failed";
+  console.error(e);
+ }
+}
+async function loadSecret(){
+ const r=document.getElementById("secret-result");
+ try{
+  const response=await fetch("/api/secret",{cache:"no-store"});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||"Secret not available");
+  setField("secret-message",data.message);
+  setField("secret-version",data.version);
+  setField("secret-rendered",data.renderedAt);
+  r.textContent="secret/demo/app-config";r.className="result success";
+ }catch(e){
+  r.textContent="Secret not available";r.className="result failed";
+  console.error(e);
+ }
+}
+async function runTest(){
+ const b=document.getElementById("test-button");
+ const r=document.getElementById("result");
+ b.disabled=true;b.textContent="Testing...";
+ r.textContent="Connecting...";r.className="result";
+ await Promise.all([loadCertificates(),loadSecret()]);
+ b.disabled=false;b.textContent="Test Connection";
+}
+</script>
+</body>
+</html>
