@@ -20,7 +20,7 @@ html,body{margin:0;width:100%;height:100%;font-family:Arial,sans-serif;backgroun
 button{padding:11px 22px;border:0;border-radius:7px;background:#1769aa;color:white;font-size:15px;font-weight:600;cursor:pointer}
 button:hover{background:#12558c}
 button:disabled{background:#94a3b8}
-.result{font-size:13px;font-weight:600;color:#64748b}
+.result{font-size:13px;font-weight:600;color:#64748b;max-width:460px;text-align:right;overflow-wrap:anywhere}
 .success{color:#15803d}.failed{color:#dc2626}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;padding:20px;flex:1;min-height:0}
 .panel{border:1px solid #dce4ee;border-radius:9px;padding:20px 22px}
@@ -107,6 +107,14 @@ function setField(id,v){
  el.textContent=(v===undefined||v===null||v==="")?"Not available":v;
  el.classList.remove("placeholder");
 }
+function clearFields(ids){
+ for(const id of ids){
+  const el=document.getElementById(id);
+  el.textContent="Not available";
+  el.classList.add("placeholder");
+ }
+}
+const CERT_FIELDS=["subject","issuer","serial","from","to"];
 function showCert(prefix,c){
  setField(prefix+"-subject",cn(c.subject));
  setField(prefix+"-issuer",cn(c.issuer));
@@ -124,7 +132,8 @@ async function loadCertificates(){
   showCert("backend",data.backendServerCertificate);
   r.textContent="Test Successful";r.className="result success";
  }catch(e){
-  r.textContent="Test Unsuccessful";r.className="result failed";
+  clearFields(["frontend","backend"].flatMap(p=>CERT_FIELDS.map(f=>p+"-"+f)));
+  r.textContent="Test Unsuccessful: "+e.message;r.className="result failed";
   console.error(e);
  }
 }
@@ -139,7 +148,8 @@ async function loadSecret(){
   setField("secret-rendered",data.renderedAt);
   r.textContent="secret/demo/app-config";r.className="result success";
  }catch(e){
-  r.textContent="Secret not available";r.className="result failed";
+  clearFields(["secret-message","secret-version","secret-rendered"]);
+  r.textContent="Secret not available: "+e.message;r.className="result failed";
   console.error(e);
  }
 }

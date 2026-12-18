@@ -85,7 +85,17 @@ app.get("/api/secret", async (req, res) => {
 
 app.get("/", (req, res) => res.sendFile(__dirname + "/index.html"));
 
+// [VSO] Server certificate for the browser. Send it together with its issuing
+// (intermediate) CA, so the browser can build the chain up to the root CA it trusts.
+function serverCertChain() {
+  const leaf = fs.readFileSync("/etc/frontend-tls/tls.crt", "utf8");
+  const issuingCA = "/etc/frontend-tls/issuing_ca";
+  return fs.existsSync(issuingCA)
+    ? leaf.trim() + "\n" + fs.readFileSync(issuingCA, "utf8")
+    : leaf;
+}
+
 https.createServer({
   key: fs.readFileSync("/etc/frontend-tls/tls.key"),     // [VSO]
-  cert: fs.readFileSync("/etc/frontend-tls/tls.crt")     // [VSO]
+  cert: serverCertChain()                                 // [VSO]
 }, app).listen(8443, "0.0.0.0");
